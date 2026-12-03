@@ -89,7 +89,7 @@ The layout and pipeline candidates (Nemotron OCR v2, docling's Egret layout mode
 
 ## Models tested in December 2026
 
-- **Granite Docling v2 2B** (`granite-docling-v2`, IBM, Apache 2.0). A whole-page model that answers in DocLang XML; `eval_ocr.py` strips the tags and decodes XML entities before scoring. Served by a vLLM nightly with transformers 5.23.0 and MTP speculative decoding (3 draft tokens), as the model card says. It does not replace GLM-OCR, and we don't adopt it for now. On 50 lines it reached 28 % CER, against 4 % for GLM-OCR on its 500-line check: it misreads words ("Abteille" for "Ausfälle"), drops the spaces between words, returns nothing for some lines and writes list dashes as bullets. Full-set result: pending.
+- **Granite Docling v2 2B** (`granite-docling-v2`, IBM, Apache 2.0). A whole-page model that answers in DocLang XML; `eval_ocr.py` strips the tags and decodes XML entities before scoring. Served by a vLLM nightly with transformers 5.23.0 and MTP speculative decoding (3 draft tokens), as the model card says. It does not replace GLM-OCR, and we don't adopt it for now. On the full set it reaches 23.6 % CER and 45.9 % WER, against 7.5 % and 29.6 % for GLM-OCR, and takes ten times as long (3,098 s against 301 s, MTP on, 4 requests in flight). It misreads words ("Abteille" for "Ausfälle"), drops the spaces between words, returns nothing for some lines and writes list dashes as bullets.
 
 ## Add a model
 
