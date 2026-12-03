@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import base64
 import csv
+import html
 import os
 import re
 import string
@@ -77,6 +78,8 @@ class OCRModelConfig:
     logit_processor_file: Optional[str] = None
     # Paste each line onto a blank page of this size (pixels) first, for models that only parse whole pages
     page_canvas: Optional[tuple[int, int]] = None
+    # Decode XML entities (&amp;) after stripping markup, for models that answer in XML
+    unescape_xml: bool = False
 
     @property
     def api_url(self) -> str:
@@ -178,6 +181,22 @@ MODEL_CONFIGS: dict[str, OCRModelConfig] = {
         },
         logit_processor_file="unlimited-ocr-2/ngram_processor.txt",
         strip_pattern=r"<PAGE>|<BLOCK>[^<]*(?:<LEVEL\d+>)?[^<]*<FORK>|<CHILD>|<[｜|][^>]*[｜|]>",
+    ),
+    # DocLang XML; settings of docling's granite_docling_v2_2b preset (stop strings kept in the output)
+    "granite-docling-v2": OCRModelConfig(
+        key="granite-docling-v2",
+        hf_name="ibm-granite/granite-docling-v2-2b",
+        port=8011,
+        prompt="<doclang>",
+        max_tokens=4096,
+        temperature=0.0,
+        extra_body={
+            "skip_special_tokens": False,
+            "include_stop_str_in_output": True,
+            "stop": ["</doclang>", "<|end_of_text|>"],
+        },
+        strip_pattern=r"<[^>]*>",
+        unescape_xml=True,
     ),
 }
 
@@ -342,6 +361,8 @@ class OCREvaluator:
                 if config.strip_pattern:
                     content = re.sub(config.strip_pattern, " ", content)
                     content = re.sub(r"\s+", " ", content)
+                if config.unescape_xml:
+                    content = html.unescape(content)
                 return content.strip()
             except Exception as exc:
                 # Return empty string on failure so metrics still compute

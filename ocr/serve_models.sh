@@ -10,7 +10,7 @@ set -euo pipefail
 #   ./serve_models.sh status                  Show running OCR containers
 #
 # Model keys: olmocr  glm-ocr  paddleocr  deepseek-ocr  lighton-ocr  dots-ocr
-#             lighton-ocr-3  nemotron-parse  paddleocr-1.6  unlimited-ocr-2
+#             lighton-ocr-3  nemotron-parse  paddleocr-1.6  unlimited-ocr-2  granite-docling-v2
 # =============================================================================
 
 HF_CACHE="${HF_HOME:-${HOME}/.cache/huggingface}"
@@ -34,6 +34,7 @@ declare -A MODEL_HF_NAME=(
     [nemotron-parse]="nvidia/Nemotron-3.5-Parse"
     [paddleocr-1.6]="PaddlePaddle/PaddleOCR-VL-1.6"
     [unlimited-ocr-2]="baidu/Unlimited-OCR-2"
+    [granite-docling-v2]="ibm-granite/granite-docling-v2-2b"
 )
 
 declare -A MODEL_CONTAINER=(
@@ -47,6 +48,7 @@ declare -A MODEL_CONTAINER=(
     [nemotron-parse]="ocr-nemotron-parse"
     [paddleocr-1.6]="ocr-paddleocr16"
     [unlimited-ocr-2]="ocr-unlimited2"
+    [granite-docling-v2]="ocr-granite-docling2"
 )
 
 declare -A MODEL_PORT=(
@@ -60,6 +62,7 @@ declare -A MODEL_PORT=(
     [nemotron-parse]=8008
     [paddleocr-1.6]=8009
     [unlimited-ocr-2]=8010
+    [granite-docling-v2]=8011
 )
 
 # Use nightly for models that need latest transformers / custom architectures
@@ -77,15 +80,19 @@ declare -A MODEL_IMAGE=(
     [nemotron-parse]="vllm/vllm-openai:v0.26.0"
     # vLLM does not run v2 yet (vllm-project/vllm#64016): served by SGLang with Baidu's patched wheel
     [unlimited-ocr-2]="lmsysorg/sglang:v0.5.20"
+    # Needs a vLLM newer than 0.34.0 (Transformers backend with DeepStack); tested on 0.34.1rc1.dev353
+    [granite-docling-v2]="vllm/vllm-openai:nightly"
 )
 
 # Pinned model revisions (the setup commands download code from these)
 UNLIMITED_OCR_2_REVISION="0480966938291445591f69f08a13b041c073a96a"
+GRANITE_DOCLING_V2_REVISION="a1b4c952511c391036c850cf755bded552734f4d"
 
 # Optional setup commands run inside the container before vLLM starts.
 # When set, the entrypoint is overridden to: bash -c "<setup> && exec vllm serve ..."
 declare -A MODEL_SETUP=(
     [glm-ocr]="uv pip install --system --upgrade transformers"
+    [granite-docling-v2]="pip install -q transformers==5.23.0"
     # The vLLM plugin ships inside the model repo: download it at the pinned revision and install it
     [nemotron-parse]="python3 -c \"from huggingface_hub import snapshot_download; snapshot_download('nvidia/Nemotron-3.5-Parse', revision='e7ea79242a87ea0ad3919b672bfedb429a683206', local_dir='/root/.cache/huggingface/nemotron-3.5-parse')\" && uv pip install --system '/root/.cache/huggingface/nemotron-3.5-parse[vllm]'"
     # Baidu's SGLang build ships in the model repo. The model card's no-repeat n-gram processor is
@@ -113,10 +120,12 @@ declare -A MODEL_FLAGS=(
     [nemotron-parse]="--trust-remote-code --revision e7ea79242a87ea0ad3919b672bfedb429a683206 --dtype bfloat16 --max-model-len 16384 --max-num-seqs 64 --max-num-batched-tokens 16384 --no-enable-prefix-caching --limit-mm-per-prompt '{\"image\":1}' --chat-template /root/.cache/huggingface/nemotron-3.5-parse/chat_template.jinja"
     [paddleocr-1.6]="--trust-remote-code --no-enable-prefix-caching --mm-processor-cache-gb 0"
     # SGLang flags from the model card, without its CUDA-graph tuning for 64 parallel requests
+    # Model card flags, with MTP speculative decoding (3 draft tokens); quoted JSON as for nemotron-parse
+    [granite-docling-v2]="--revision ${GRANITE_DOCLING_V2_REVISION} --model-impl transformers --max-model-len 32768 --max-num-batched-tokens 16384 --limit-mm-per-prompt '{\"image\":1}' --speculative-config '{\"method\":\"mtp\",\"num_speculative_tokens\":3}'"
     [unlimited-ocr-2]="--chat-template unlimited-ocr --max-prefill-tokens 2048 --enable-custom-logit-processor --enable-streaming-session --allow-auto-truncate --disable-radix-cache --mm-preprocess-cache-size-mb 0"
 )
 
-ALL_MODELS=( olmocr glm-ocr paddleocr deepseek-ocr lighton-ocr dots-ocr lighton-ocr-3 nemotron-parse paddleocr-1.6 unlimited-ocr-2 )
+ALL_MODELS=( olmocr glm-ocr paddleocr deepseek-ocr lighton-ocr dots-ocr lighton-ocr-3 nemotron-parse paddleocr-1.6 unlimited-ocr-2 granite-docling-v2 )
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -143,6 +152,7 @@ Model keys:
   nemotron-parse nvidia/Nemotron-3.5-Parse         (port 8008)
   paddleocr-1.6 PaddlePaddle/PaddleOCR-VL-1.6      (port 8009)
   unlimited-ocr-2 baidu/Unlimited-OCR-2            (port 8010, SGLang)
+  granite-docling-v2 ibm-granite/granite-docling-v2-2b (port 8011, vLLM nightly, MTP)
 EOF
     exit 1
 }

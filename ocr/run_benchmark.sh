@@ -10,7 +10,7 @@ set -euo pipefail
 #   ./run_benchmark.sh all --limit 100 --concurrency 8
 #
 # Model keys: olmocr  glm-ocr  paddleocr  deepseek-ocr  lighton-ocr  dots-ocr
-#             lighton-ocr-3  nemotron-parse  paddleocr-1.6  unlimited-ocr-2
+#             lighton-ocr-3  nemotron-parse  paddleocr-1.6  unlimited-ocr-2  granite-docling-v2
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,6 +47,7 @@ Model keys:
   paddleocr-1.6 PaddlePaddle/PaddleOCR-VL-1.6      (port 8009)
   unlimited-ocr-2 baidu/Unlimited-OCR-2            (port 8010, SGLang)
   unlimited-ocr-2-page  the same, each line on a blank A4 page (same server)
+  granite-docling-v2 ibm-granite/granite-docling-v2-2b (port 8011, vLLM nightly, MTP)
 
 Extra options (forwarded to eval_ocr.py):
   --limit N         Limit dataset samples (for quick testing)
@@ -75,7 +76,7 @@ shift
 EVAL_EXTRA_ARGS=("$@")
 
 # Validate model key early
-VALID_KEYS="olmocr glm-ocr paddleocr deepseek-ocr lighton-ocr dots-ocr lighton-ocr-3 nemotron-parse paddleocr-1.6 unlimited-ocr-2 unlimited-ocr-2-page all"
+VALID_KEYS="olmocr glm-ocr paddleocr deepseek-ocr lighton-ocr dots-ocr lighton-ocr-3 nemotron-parse paddleocr-1.6 unlimited-ocr-2 unlimited-ocr-2-page granite-docling-v2 all"
 if ! echo "$VALID_KEYS" | grep -qw "$MODEL_KEY"; then
     err "Unknown model key: $MODEL_KEY"
     err "Valid keys: $VALID_KEYS"
